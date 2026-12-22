@@ -33,7 +33,7 @@
     {
       "binding": "DELIVERY_DB",
       "database_name": "xiaoman-delivery-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "1c973993-c4b1-4b10-a75a-619052919b7d",
       "migrations_dir": "migrations"
     }
   ],
