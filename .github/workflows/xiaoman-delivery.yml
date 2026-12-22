@@ -39,6 +39,14 @@ jobs:
         run: pnpm --filter @xiaoman/delivery-engine test
       - name: Wrangler dry run
         run: pnpm --filter @xiaoman/delivery-engine deploy:dry-run
+      - name: Package Worker bundle for Cloudflare MCP deployment
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/xiaoman-harness'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: xiaoman-delivery-worker-bundle
+          path: apps/xiaoman-delivery/dist/index.js
+          if-no-files-found: error
+          retention-days: 1
 
   deploy-preview:
     needs: verify
