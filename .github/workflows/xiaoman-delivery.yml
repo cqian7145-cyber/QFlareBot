@@ -42,8 +42,11 @@ jobs:
 
   deploy-preview:
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/xiaoman-harness' && secrets.CLOUDFLARE_API_TOKEN != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/xiaoman-harness'
     runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 188f9d50900037fbd678f179ba78671a
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,8 +58,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Deploy isolated workers.dev preview
+        if: env.CLOUDFLARE_API_TOKEN != ''
         working-directory: apps/xiaoman-delivery
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: 188f9d50900037fbd678f179ba78671a
         run: pnpm exec wrangler deploy
+      - name: Explain skipped deployment
+        if: env.CLOUDFLARE_API_TOKEN == ''
+        run: echo 'CLOUDFLARE_API_TOKEN is not configured in GitHub Actions; build and tests passed, but deployment was skipped.'
