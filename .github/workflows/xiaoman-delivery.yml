@@ -2,7 +2,7 @@ name: Xiaoman Delivery Engine
 
 on:
   push:
-    branches: [feat/xiaoman-harness]
+    branches: [main, feat/xiaoman-harness]
     paths:
       - "apps/xiaoman-delivery/**"
       - "pnpm-lock.yaml"
@@ -40,7 +40,7 @@ jobs:
       - name: Wrangler dry run
         run: pnpm --filter @xiaoman/delivery-engine deploy:dry-run
       - name: Package Worker bundle for Cloudflare MCP deployment
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/xiaoman-harness'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/feat/xiaoman-harness' || github.ref == 'refs/heads/main')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: xiaoman-delivery-worker-bundle
