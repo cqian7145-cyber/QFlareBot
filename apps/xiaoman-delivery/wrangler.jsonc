@@ -1,0 +1,64 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "xiaoman-delivery-engine",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+  "workers_dev": false,
+
+  // 生产环境自定义下载域名（未经用户确认，严禁直接执行生产 wrangler deploy 切换正式域名）
+  // "routes": [
+  //   { "pattern": "download.xizimist.com", "custom_domain": true }
+  // ],
+
+  // 日志安全：严禁在 Cloudflare 观测日志中记录 URL 查询字符串或敏感参数
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    }
+  },
+
+  // 私有 R2 存储桶绑定（严禁开启 r2.dev 公共子域或公开无鉴权自定义域名）
+  "r2_buckets": [
+    {
+      "binding": "ARTIFACTS_BUCKET",
+      "bucket_name": "xiaoman-artifacts-private"
+    }
+  ],
+
+  // 独立的文件交付元数据与权限审计 D1 数据库
+  "d1_databases": [
+    {
+      "binding": "DELIVERY_DB",
+      "database_name": "xiaoman-delivery-db",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // 每 15 分钟自动执行一次过期文件与待重试物理对象回收
+  "triggers": {
+    "crons": ["*/15 * * * *"]
+  },
+
+  "vars": {
+    "PUBLIC_DOWNLOAD_BASE_URL": "https://download.xizimist.com",
+    "PRESIGN_TTL_SECONDS": "300",
+    "DEFAULT_FILE_TTL_SECONDS": "604800",
+    "TEMP_FILE_TTL_SECONDS": "86400",
+    "DEFAULT_SHARE_TTL_SECONDS": "86400",
+    "CLEANUP_GRACE_SECONDS": "300",
+    "RATE_LIMIT_MAX_PER_MINUTE": "60"
+  }
+
+  // 敏感密钥（必须通过 `wrangler secret put` 注入，严禁硬编码写入本配置文件）：
+  // - R2_ACCOUNT_ID          : Cloudflare Account ID
+  // - R2_BUCKET_NAME         : 私有 R2 存储桶名称 (例如 xiaoman-artifacts-private)
+  // - R2_ACCESS_KEY_ID       : 最小权限（仅该 Bucket Object Read-Only）R2 S3 Access Key ID
+  // - R2_SECRET_ACCESS_KEY   : 最小权限 R2 S3 Secret Access Key
+  // - DELIVERY_API_KEYS      : 逗号分隔的服务端交付调用密钥 (供 Artifact Engine / QQ Bot 调用)
+  // - DASHBOARD_ADMIN_TOKEN  : 小满文件中心管理员访问密钥
+  // - AUDIT_IP_SALT          : 用于对访问者 IP 做单向隐私哈希的随机盐值
+}

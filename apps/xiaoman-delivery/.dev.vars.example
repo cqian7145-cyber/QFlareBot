@@ -1,0 +1,10 @@
+# Local development secrets template for Xiaoman Delivery Engine V1.0
+# Copy to `.dev.vars` for `pnpm dev` (`wrangler dev`). NEVER commit `.dev.vars` to Git!
+
+R2_ACCOUNT_ID="your-cloudflare-account-id"
+R2_BUCKET_NAME="xiaoman-artifacts-private"
+R2_ACCESS_KEY_ID="your-readonly-r2-s3-access-key-id"
+R2_SECRET_ACCESS_KEY="your-readonly-r2-s3-secret-access-key"
+DELIVERY_API_KEYS="xm_service_key_primary"
+DASHBOARD_ADMIN_TOKEN="xm_dashboard_admin_token_replace_me"
+AUDIT_IP_SALT="replace-with-32-byte-random-ip-hash-salt"
