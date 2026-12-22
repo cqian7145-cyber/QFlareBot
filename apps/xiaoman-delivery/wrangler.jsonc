@@ -3,7 +3,7 @@
   "name": "xiaoman-delivery-engine",
   "main": "src/index.ts",
   "compatibility_date": "2025-09-01",
-  "workers_dev": false,
+  "workers_dev": true,
 
   // 生产环境自定义下载域名（未经用户确认，严禁直接执行生产 wrangler deploy 切换正式域名）
   // "routes": [
@@ -44,7 +44,7 @@
   },
 
   "vars": {
-    "PUBLIC_DOWNLOAD_BASE_URL": "https://download.xizimist.com",
+    "PUBLIC_DOWNLOAD_BASE_URL": "https://xiaoman-delivery-engine.cqian7145.workers.dev",
     "PRESIGN_TTL_SECONDS": "300",
     "DEFAULT_FILE_TTL_SECONDS": "604800",
     "TEMP_FILE_TTL_SECONDS": "86400",
