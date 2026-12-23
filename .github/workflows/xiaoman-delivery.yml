@@ -2,8 +2,14 @@ name: Xiaoman Delivery Engine
 
 on:
   workflow_dispatch:
+    inputs:
+      deploy_preview:
+        description: "Deploy the isolated Preview Worker (never Production)"
+        required: true
+        type: boolean
+        default: false
   push:
-    branches: [main, feat/xiaoman-harness, feat/delivery-isolated-preview]
+    branches: [main, feat/xiaoman-harness, feat/delivery-isolated-preview, feat/preview-manual-deploy-workflow]
     paths:
       - "apps/xiaoman-delivery/**"
       - "pnpm-lock.yaml"
@@ -42,13 +48,76 @@ jobs:
         run: pnpm --filter @xiaoman/delivery-engine deploy:dry-run
       - name: Isolated preview config dry run
         run: pnpm --filter @xiaoman/delivery-engine preview:dry-run
-      - name: Package Worker bundles for controlled deployment
-        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/feat/xiaoman-harness' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/delivery-isolated-preview')
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+
+  deploy-preview:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_preview == true
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: preview
+    permissions:
+      contents: read
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: "188f9d50900037fbd678f179ba78671a"
+      PREVIEW_R2_ACCESS_KEY_ID: ${{ secrets.PREVIEW_R2_ACCESS_KEY_ID }}
+      PREVIEW_R2_SECRET_ACCESS_KEY: ${{ secrets.PREVIEW_R2_SECRET_ACCESS_KEY }}
+      PREVIEW_DELIVERY_API_KEY: ${{ secrets.PREVIEW_DELIVERY_API_KEY }}
+      PREVIEW_DASHBOARD_ADMIN_TOKEN: ${{ secrets.PREVIEW_DASHBOARD_ADMIN_TOKEN }}
+      PREVIEW_AUDIT_IP_SALT: ${{ secrets.PREVIEW_AUDIT_IP_SALT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: xiaoman-delivery-worker-bundles
-          path: |
-            apps/xiaoman-delivery/dist/index.js
-            apps/xiaoman-delivery/dist-preview/index.js
-          if-no-files-found: error
-          retention-days: 1
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Validate required Preview secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in CLOUDFLARE_API_TOKEN PREVIEW_R2_ACCESS_KEY_ID PREVIEW_R2_SECRET_ACCESS_KEY PREVIEW_DELIVERY_API_KEY PREVIEW_DASHBOARD_ADMIN_TOKEN PREVIEW_AUDIT_IP_SALT; do
+            if [[ -z "${!name:-}" ]]; then echo "::error::Missing GitHub Environment secret: $name"; exit 1; fi
+          done
+      - name: Apply Preview D1 migrations
+        run: pnpm --filter @xiaoman/delivery-engine preview:migrate
+      - name: Bind Preview-only Worker secrets
+        working-directory: apps/xiaoman-delivery
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          node --input-type=module -e '
+            import { writeFileSync } from "node:fs";
+            const secrets = {
+              R2_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
+              R2_BUCKET_NAME: "xiaoman-artifacts-preview",
+              R2_ACCESS_KEY_ID: process.env.PREVIEW_R2_ACCESS_KEY_ID,
+              R2_SECRET_ACCESS_KEY: process.env.PREVIEW_R2_SECRET_ACCESS_KEY,
+              DELIVERY_API_KEYS: process.env.PREVIEW_DELIVERY_API_KEY,
+              DASHBOARD_ADMIN_TOKEN: process.env.PREVIEW_DASHBOARD_ADMIN_TOKEN,
+              AUDIT_IP_SALT: process.env.PREVIEW_AUDIT_IP_SALT
+            };
+            for (const [key, value] of Object.entries(secrets)) {
+              if (!value) throw new Error("Missing value for " + key);
+            }
+            writeFileSync("/tmp/xiaoman-preview-secrets.json", JSON.stringify(secrets), { mode: 0o600 });
+          '
+          pnpm exec wrangler secret bulk /tmp/xiaoman-preview-secrets.json --config wrangler.preview.jsonc
+          rm -f /tmp/xiaoman-preview-secrets.json
+      - name: Deploy isolated Preview Worker
+        run: pnpm --filter @xiaoman/delivery-engine preview:deploy
+      - name: Verify Preview health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..12}; do
+            if curl --fail --silent --show-error https://xiaoman-delivery-preview.cqian7145.workers.dev/api/health; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::Preview health check failed"
+          exit 1
+
+# There is deliberately no Production deployment job in this workflow.
