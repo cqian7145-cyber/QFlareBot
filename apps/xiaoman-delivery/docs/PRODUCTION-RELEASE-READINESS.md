@@ -154,3 +154,15 @@ A new full D1 SQL export was initiated for the exact production database UUID ab
 - [ ] Complete final route/DNS and production release review before any Production code deployment.
 
 **Release remains HOLD.** A completed export job alone is not accepted as a recoverable backup, and this documentation PR does not authorize a Production deployment.
+
+
+## 11. Latest export and CI verification (2026-12-24)
+
+- A further full D1-compatible export of production database `1c973993-c4b1-4b10-a75a-619052919b7d` reached Cloudflare status `complete`.
+- Latest export bookmark: `00000075-00000000-0000514a-b579f2ac35b112de80ff802eb250ad41`.
+- Filename: `1c973993-c4b1-4b10-a75a-619052919b7d-00000075-00000000-0000514a-b579f2ac35b112de80ff802eb250ad41.sql`.
+- Cloudflare returned a temporary signed download URL. It is intentionally not persisted in this public repository because it is a bearer URL. The SQL file has not yet been downloaded into the controlled backup workspace; therefore no SHA-256 or restore-test evidence exists.
+- The execution container has no outbound DNS/network access to the signed R2 host, and the Cloudflare connector's fetch capability is restricted to Cloudflare API endpoints. The owner must download the SQL using the temporary URL while valid (or re-run export and download from Cloudflare) and provide the file for controlled hashing and restore verification.
+- GitHub Actions for commit `38e4d613b5c82b86b2ae757629f6b858d864285d` completed successfully: CI run 27 and Xiaoman Delivery Engine verify run 41 both passed. The `deploy-preview` job was skipped. These checks do not represent a Production deployment.
+
+**Release remains HOLD** until the SQL file is retained, hashed and restored into a disposable D1 database, and the R2 key/scope and isolated Production smoke-test gates are completed.
