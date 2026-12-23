@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-const baseUrl = process.env.PREVIEW_DELIVERY_BASE_URL?.replace(/\\/+$/, '');
+const baseUrl = process.env.PREVIEW_DELIVERY_BASE_URL?.replace(/\/+$/, '');
 const apiKey = process.env.PREVIEW_DELIVERY_API_KEY;
 if (!baseUrl || !apiKey) {
   throw new Error('PREVIEW_DELIVERY_BASE_URL and PREVIEW_DELIVERY_API_KEY are required');
