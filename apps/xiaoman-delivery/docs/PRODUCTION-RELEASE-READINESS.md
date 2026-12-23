@@ -82,3 +82,21 @@ Preview passed a real R2 test: upload, SigV4 URL (300 seconds), Chinese filename
 - The account-owned Cloudflare API token listing returned zero visible tokens. This API does not enumerate the R2 S3 Access Key pair used by the Worker; it cannot establish whether the production S3 key is distinct or bucket-scoped. Verify the R2 S3 API token in the Cloudflare dashboard.
 
 Do not mark the backup gate complete until the SQL file is downloaded to an approved private location, its SHA-256 is recorded, and a restore to a disposable D1 database succeeds.
+
+
+## 8. Target Worker configuration verification (2026-12-24)
+
+The target was explicitly checked as `xiaoman-delivery-engine` (not the separate `qqbot` host Worker). Its live settings confirm:
+- D1 binding `DELIVERY_DB` points to `xiaoman-delivery-db`, UUID `1c973993-c4b1-4b10-a75a-619052919b7d`. This matches the database exported in section 7.
+- R2 binding `ARTIFACTS_BUCKET` points to `xiaoman-artifacts-private`; the account bucket listing confirms that bucket exists.
+- `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ACCOUNT_ID`, and `R2_BUCKET_NAME` exist as secret bindings. Values were not read.
+- Live observability settings for this target Worker confirm `redact_query_string: false`, with persistent invocation logs enabled. This is a real release blocker; the earlier `qqbot` Worker setting of `true` is unrelated and must not be used as evidence for this service.
+- A fresh GitHub Actions check for the follow-up commit completed with CI and Xiaoman Delivery Engine workflows both successful. PR #8 remains open and mergeable; no Production deployment was performed.
+
+The full SQL export in section 7 is for the correct production D1 UUID. However, it has not been downloaded into a controlled retained backup, hashed, or restored into a disposable database. Backup/restore gate therefore remains open.
+
+### Updated release gates
+- [ ] Set `redact_query_string: true` on the `xiaoman-delivery-engine` Worker and read back the live setting.
+- [ ] Verify the R2 S3 API token in the dashboard is unique to Production and restricted to `xiaoman-artifacts-private`; the ordinary Cloudflare API-token listing does not prove S3 key scope.
+- [ ] Download the completed SQL export to an approved private location, record SHA-256, and restore-test against a disposable D1 database.
+- [ ] Verify bucket public access/custom-domain exposure and complete a separately approved isolated Production smoke test.
