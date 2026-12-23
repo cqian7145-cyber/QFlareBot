@@ -73,3 +73,12 @@ Preview passed a real R2 test: upload, SigV4 URL (300 seconds), Chinese filename
 - This PR is documentation/checklist only.
 - No Production Worker deployment, D1 migration, secret rotation, R2 write, or DNS/custom-domain change is authorized by this PR.
 - Keep Production deployment as a separate, explicit workflow dispatch with an environment approval gate.
+
+## 7. Follow-up audit evidence (2026-12-24)
+
+- GitHub PR checks for this documentation-only change completed: `check`, `verify`, and Cloudflare Workers Builds succeeded; the application `deploy-preview` job was skipped. This does not constitute a Production deployment.
+- A full D1 SQL export was started and Cloudflare reported `status: complete`, with a signed download URL and the export bookmark recorded below. The signed URL is temporary and the audit session could not retrieve the SQL bytes into a controlled backup location. Therefore this export is **not yet a verified, retained backup** and no restore test has been performed.
+- Export bookmark: `00000073-00000000-0000514a-9c726ba2406d12d91c55b57dd3de19bc`.
+- The account-owned Cloudflare API token listing returned zero visible tokens. This API does not enumerate the R2 S3 Access Key pair used by the Worker; it cannot establish whether the production S3 key is distinct or bucket-scoped. Verify the R2 S3 API token in the Cloudflare dashboard.
+
+Do not mark the backup gate complete until the SQL file is downloaded to an approved private location, its SHA-256 is recorded, and a restore to a disposable D1 database succeeds.
