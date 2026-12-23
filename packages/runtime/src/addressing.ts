@@ -49,6 +49,9 @@ export function messageAddressing(message: RawMessageEvent, options: AddressingO
   // 引用回复不靠事件名推断：它无法证明当前正文单独 @ 了自己（例如引用一条 @全体的消息）。
   // 须有当前消息的明确自身提及，或由上层按当前正文的前缀唤醒；不检查引用原文里的艾特。
   const atEvent = rawType === 'GROUP_AT_MESSAGE_CREATE' || rawType === 'AT_MESSAGE_CREATE'
-  const atMe = directSelf || (atEvent && !broadcast && !hasQuote)
+  // QQ 会在部分被动回复/回显事件中携带 message_type=103，但不一定附带可解析的引用 ID。
+  // 即使 buildQuote 无法构造 session.quote，也不能把这类回显误判为专用 @ 事件而唤醒 Agent。
+  const quoteLike = hasQuote || Number(message.message_type) === 103
+  const atMe = directSelf || (atEvent && !broadcast && !quoteLike)
   return { atMe, addressedToOthers: !atMe && (broadcast || leadingMention) }
 }
