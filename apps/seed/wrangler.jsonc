@@ -41,6 +41,10 @@
   // 依赖），构建机拉 /admin/build-manifest 走的就是它。绑了自定义域名之后可以关——设构建
   // 环境变量 CF_WORKERS_DEV=0，同时把 MANIFEST_URL 改成你的域名。
   "workers_dev": true,
+
+  // Cloudflare Workers Builds PR Preview uses `wrangler preview` and requires this block.
+  // It enables branch preview deployment only; production routing and workers_dev stay unchanged.
+  "previews": {},
   // 自定义域名不在这里声明，到 Cloudflare 后台 Worker → Settings → Domains & Routes 自己绑。
   // 这里一旦写了 routes，每次 wrangler deploy 都按它整体替换，后台另绑的域名会被摘掉。
   // 切流量前的健康检查打的是 <版本号前 8 位>-<name>.<子域>.workers.dev/healthz，
