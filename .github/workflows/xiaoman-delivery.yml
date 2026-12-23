@@ -125,5 +125,11 @@ jobs:
           done
           echo "::error::Preview health check failed"
           exit 1
+      - name: Verify Preview R2 upload, SigV4 download, Chinese filename, SHA-256 and Range
+        env:
+          PREVIEW_DELIVERY_BASE_URL: https://xiaoman-delivery-preview.cqian7145.workers.dev
+          PREVIEW_DELIVERY_API_KEY: ${{ secrets.PREVIEW_DELIVERY_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: "188f9d50900037fbd678f179ba78671a"
+        run: node apps/xiaoman-delivery/scripts/preview-r2-sigv4-smoke.mjs
 
 # There is deliberately no Production deployment job in this workflow.
