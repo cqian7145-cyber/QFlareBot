@@ -8,7 +8,7 @@ import type { DeliveryEnv } from '../src/types';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const MIGRATION_0001_PATH = resolve(__dirname, '../migrations/0001_delivery_engine_v1.sql');
-export const ROLLBACK_0001_PATH = resolve(__dirname, '../migrations/0001_rollback.sql');
+export const ROLLBACK_0001_PATH = resolve(__dirname, '../scripts/rollback/0001_rollback.sql');
 
 class SqliteD1PreparedStatement {
   private boundValues: unknown[] = [];

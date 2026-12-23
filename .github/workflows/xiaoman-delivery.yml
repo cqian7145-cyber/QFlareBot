@@ -40,6 +40,14 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Guard Wrangler migrations against rollback scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          if find apps/xiaoman-delivery/migrations -maxdepth 1 -type f -iname '*rollback*.sql' | grep -q .; then
+            echo "::error::Rollback SQL must live outside Wrangler migrations/"
+            exit 1
+          fi
       - name: Typecheck
         run: pnpm --filter @xiaoman/delivery-engine typecheck
       - name: Unit tests
