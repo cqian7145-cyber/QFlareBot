@@ -23,6 +23,8 @@
   "triggers": { "crons": ["*/15 * * * *"] },
   "vars": {
     "PUBLIC_DOWNLOAD_BASE_URL": "https://xiaoman-delivery-preview.cqian7145.workers.dev",
+    "R2_ACCOUNT_ID": "188f9d50900037fbd678f179ba78671a",
+    "R2_BUCKET_NAME": "xiaoman-artifacts-preview",
     "PRESIGN_TTL_SECONDS": "300",
     "DEFAULT_FILE_TTL_SECONDS": "604800",
     "TEMP_FILE_TTL_SECONDS": "86400",
