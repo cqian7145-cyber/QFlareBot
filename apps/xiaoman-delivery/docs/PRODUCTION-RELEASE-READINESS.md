@@ -116,3 +116,41 @@ Production R2 bucket exposure check for `xiaoman-artifacts-private`:
 - This confirms no managed public r2.dev endpoint and no R2 custom domain at the time of audit. The application download domain `delivery.xizimist.com` is served by the Worker and is separate from direct bucket exposure.
 
 Remaining blockers: S3 Access Key uniqueness/scope is not inspectable through the available account API; completed SQL export has not been retained and restore-tested; Production isolated R2 smoke test remains unperformed pending credential verification and explicit test approval.
+
+
+## 10. Fresh production re-verification (2026-12-24)
+
+This section supersedes any earlier point-in-time statements above where the live settings or D1 state differ.
+
+### D1 identity, schema, migration and row counts
+
+A fresh read against the production database UUID `1c973993-c4b1-4b10-a75a-619052919b7d` confirmed:
+- Database: `xiaoman-delivery-db`.
+- Seven tables including the migration ledger: `storage_objects`, `artifacts`, `artifact_versions`, `file_shares`, `download_events`, `artifact_jobs`, and `d1_migrations`.
+- The six business tables remain present.
+- Migration ledger contains exactly `0001_delivery_engine_v1.sql` (applied at `2026-12-22 15:54:44`). No `0002` migration is recorded.
+- Fresh row counts: storage_objects 1; artifacts 1; artifact_versions 1; file_shares 3; download_events 22; artifact_jobs 1.
+
+### Worker observability read-back
+
+A fresh GET of `xiaoman-delivery-engine` script settings confirms `observability.redact_query_string: true`. Observability remains enabled; logs and invocation logs remain enabled and persisted with 100% sampling; traces remain disabled. This supersedes the earlier false setting recorded in sections 5 and 8. No code deployment was performed for this settings read-back.
+
+### New full D1 export attempt
+
+A new full D1 SQL export was initiated for the exact production database UUID above using `output_format: polling` and D1-compatible schema-and-data defaults.
+- Cloudflare export status: `complete`.
+- Export bookmark: `00000074-00000000-0000514a-f45e1cbde55807778cde2ca78bbe3ab8`.
+- Export filename: `1c973993-c4b1-4b10-a75a-619052919b7d-00000074-00000000-0000514a-f45e1cbde55807778cde2ca78bbe3ab8.sql`.
+- The API returned a time-limited signed download URL. The current connected execution path could not retrieve the SQL bytes from that external signed object URL into the controlled artifact workspace. The signed URL is deliberately not recorded here because it is a bearer credential and expires.
+- Consequently, the export is complete on Cloudflare's side but is not yet a retained, hashed, restore-tested backup. No restore/import was attempted and no disposable database was created.
+
+### Current release gate status
+
+- [x] Production Worker query-string redaction enabled and read back as true.
+- [x] Production D1 identity, six business tables, migration ledger and current row counts re-verified.
+- [ ] Retain the SQL export in an approved private backup location, record SHA-256 and metadata, and restore it into a disposable D1 database with schema/integrity/row-count checks.
+- [ ] Verify the Production R2 S3 Access Key is distinct from Preview and scoped to `xiaoman-artifacts-private`; secret values remain intentionally unread.
+- [ ] Complete a separately approved isolated Production R2 upload/download/range/cleanup smoke test.
+- [ ] Complete final route/DNS and production release review before any Production code deployment.
+
+**Release remains HOLD.** A completed export job alone is not accepted as a recoverable backup, and this documentation PR does not authorize a Production deployment.
