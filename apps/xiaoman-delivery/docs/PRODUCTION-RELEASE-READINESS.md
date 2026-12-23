@@ -1,0 +1,75 @@
+# Xiaoman Delivery Engine — Production Release Readiness
+
+**Status: HOLD — audit completed, release gates remain.**  
+This document is a production-readiness record only. It does not authorize or perform a Production deployment.
+
+## 1. Audited Cloudflare resources
+
+| Resource | Production | Preview |
+|---|---|---|
+| Worker | `xiaoman-delivery-engine` | `xiaoman-delivery-preview` |
+| D1 | `xiaoman-delivery-db` (`1c973993-c4b1-4b10-a75a-619052919b7d`) | `xiaoman-delivery-preview` |
+| R2 | `xiaoman-artifacts-private` | `xiaoman-artifacts-preview` |
+| Region | APAC | APAC |
+
+Production D1 currently has the six expected business tables and one migration ledger entry:
+- `0001_delivery_engine_v1.sql`
+- Observed row counts at audit time: storage_objects 1; artifacts 1; artifact_versions 1; file_shares 3; download_events 22; artifact_jobs 1.
+
+The production bucket is private by design in Wrangler configuration. Confirm its public r2.dev domain and custom-domain exposure remain disabled immediately before release.
+
+## 2. Secret inventory (names only; values were not read)
+
+Production Worker has bindings:
+- `R2_ACCESS_KEY_ID`
+- `R2_SECRET_ACCESS_KEY`
+- `R2_ACCOUNT_ID`
+- `R2_BUCKET_NAME`
+- `DELIVERY_API_KEYS`
+- `DASHBOARD_ADMIN_TOKEN`
+- `AUDIT_IP_SALT`
+
+Preview Worker has the five application secrets used by the Preview workflow; account and bucket identifiers are non-secret Wrangler vars there.
+
+**Not yet proven:** Cloudflare does not return secret values for audit. Presence does not prove that the production S3 key is distinct from Preview or scoped to the production bucket. An owner must verify the key's bucket scope in the R2 API token dashboard without exposing the secret, and confirm key separation.
+
+## 3. D1 backup and rollback runbook
+
+Before any Production migration or code deployment:
+
+1. Freeze schema-changing writes/deployments for the release window.
+2. Record the current D1 time-travel bookmark for `xiaoman-delivery-db`.
+3. Start a full D1 SQL export using Cloudflare's D1 Export API (`output_format: polling`, default D1 compatibility, include schema and data). Poll to completion; securely download the signed export URL.
+4. Store the dump in an encrypted, access-restricted backup location outside the production database and record SHA-256, export timestamp, database UUID and migration ledger.
+5. Restore the dump into a separate temporary D1 database and run integrity checks plus row-count/schema comparisons. Do not treat an untested dump as a backup.
+6. For a failed additive migration, stop traffic/writes and use a forward-fix migration where possible. Use the recorded D1 time-travel bookmark only after assessing data-loss impact; restoration rewinds data and must be an explicitly approved recovery action.
+7. Keep the previous Worker deployment/version available for code rollback. Worker rollback does not reverse D1 schema changes; database rollback is a separate operation.
+
+No Production backup or restore was executed during this audit.
+
+## 4. SigV4 implementation parity
+
+Production and Preview use the same repository source at the audited `main` revision. The shared `R2StorageAdapter`:
+- Uses `aws4fetch` with service `s3` and region `auto`.
+- Pre-populates `X-Amz-Expires` before signing, clamped to 60–300 seconds.
+- Encodes S3 key path segments independently.
+- Generates RFC 5987 UTF-8 `filename*` and ASCII fallback.
+- Uses the same signing method for both environments.
+
+Preview passed a real R2 test: upload, SigV4 URL (300 seconds), Chinese filename, full GET 200, SHA-256 equality, Range 206, and cleanup. This validates Preview credentials and bucket only; it does not validate Production credentials or Production R2 access.
+
+## 5. Release blockers / required evidence
+
+- [ ] Verify production R2 key is a separate key, restricted to `xiaoman-artifacts-private`, with required object read/write/delete permissions.
+- [ ] Confirm production Worker secret bindings are populated and correspond to the production account/bucket; do not reveal values in CI logs.
+- [ ] Review Worker observability settings. The live Production script settings currently report `redact_query_string: false`; this differs from the desired no-query-string logging policy. Resolve and verify this before release.
+- [ ] Create and restore-test a full Production D1 backup.
+- [ ] Run an explicitly approved, isolated Production smoke test with a disposable object and owner-approved cleanup; do not reuse Preview credentials.
+- [ ] Confirm private bucket exposure settings, custom domains, Worker routes, and DNS behavior.
+- [ ] Obtain human review/approval of this release PR and a separately approved deployment window.
+
+## 6. Deployment guardrails
+
+- This PR is documentation/checklist only.
+- No Production Worker deployment, D1 migration, secret rotation, R2 write, or DNS/custom-domain change is authorized by this PR.
+- Keep Production deployment as a separate, explicit workflow dispatch with an environment approval gate.
