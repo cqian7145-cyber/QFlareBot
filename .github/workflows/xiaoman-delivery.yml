@@ -3,7 +3,7 @@ name: Xiaoman Delivery Engine
 on:
   workflow_dispatch:
   push:
-    branches: [main, feat/xiaoman-harness]
+    branches: [main, feat/xiaoman-harness, feat/delivery-isolated-preview]
     paths:
       - "apps/xiaoman-delivery/**"
       - "pnpm-lock.yaml"
@@ -38,19 +38,17 @@ jobs:
         run: pnpm --filter @xiaoman/delivery-engine typecheck
       - name: Unit tests
         run: pnpm --filter @xiaoman/delivery-engine test
-      - name: Wrangler dry run
+      - name: Production config dry run
         run: pnpm --filter @xiaoman/delivery-engine deploy:dry-run
-      - name: Package Worker bundle for controlled deployment
-        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/feat/xiaoman-harness' || github.ref == 'refs/heads/main')
+      - name: Isolated preview config dry run
+        run: pnpm --filter @xiaoman/delivery-engine preview:dry-run
+      - name: Package Worker bundles for controlled deployment
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/feat/xiaoman-harness' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/delivery-isolated-preview')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: xiaoman-delivery-worker-bundle
-          path: apps/xiaoman-delivery/dist/index.js
+          name: xiaoman-delivery-worker-bundles
+          path: |
+            apps/xiaoman-delivery/dist/index.js
+            apps/xiaoman-delivery/dist-preview/index.js
           if-no-files-found: error
           retention-days: 1
-
-# Deployment is intentionally not automated here.
-# wrangler.jsonc currently names the production Worker and binds the production
-# D1 database and R2 bucket. A preview deployment needs a separate config and
-# isolated resources before it can be enabled safely. Production deployment
-# remains an explicit, separately reviewed operation.
