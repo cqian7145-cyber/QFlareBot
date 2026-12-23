@@ -150,10 +150,29 @@ describe('消息收件人必须在清理 @ 之前判断', () => {
   it.each([
     { message_type: 103 },
     { message_type: 103, msg_elements: [] },
-    { message_type: 103, msg_elements: [{ content: '上一条机器人回复', attachments: [] }] },
-  ])('无显式引用标识的 103 被动回显不当作引用，不误伤专用 @ 事件：%j', (echo) => {
+  ])('缺少被引用原文的 103 回显不能仅凭专用 @ 事件唤醒：%j', (echo) => {
     expect(session({ ...echo, content: '地球是平的吗' }, 'GROUP_AT_MESSAGE_CREATE'))
-      .toMatchObject({ quote: undefined, atMe: true, addressedToOthers: false })
+      .toMatchObject({ quote: undefined, atMe: false, addressedToOthers: false })
+  })
+
+  it('103 携带平台原文但没有引用 ID 时，保留专用 @ 事件唤醒行为', () => {
+    expect(session({
+      message_type: 103,
+      msg_elements: [{ content: '上一条机器人回复', attachments: [] }],
+      content: '地球是平的吗',
+    }, 'GROUP_AT_MESSAGE_CREATE')).toMatchObject({
+      quote: undefined, atMe: true, addressedToOthers: false,
+    })
+  })
+
+  it('103 缺少原文时，当前消息明确 @ 本机器人仍可唤醒', () => {
+    expect(session({
+      message_type: 103,
+      content: '<@123> 地球是平的吗',
+      mentions: [{ id: '123', is_you: true }],
+    }, 'GROUP_AT_MESSAGE_CREATE')).toMatchObject({
+      quote: undefined, atMe: true, addressedToOthers: false,
+    })
   })
 
   it.each(['<@ABC>', '<@!ABC>', '<qqbot-at-user id="ABC" />'])(
