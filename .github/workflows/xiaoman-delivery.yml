@@ -92,8 +92,6 @@ jobs:
           node --input-type=module -e '
             import { writeFileSync } from "node:fs";
             const secrets = {
-              R2_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
-              R2_BUCKET_NAME: "xiaoman-artifacts-preview",
               R2_ACCESS_KEY_ID: process.env.PREVIEW_R2_ACCESS_KEY_ID,
               R2_SECRET_ACCESS_KEY: process.env.PREVIEW_R2_SECRET_ACCESS_KEY,
               DELIVERY_API_KEYS: process.env.PREVIEW_DELIVERY_API_KEY,
