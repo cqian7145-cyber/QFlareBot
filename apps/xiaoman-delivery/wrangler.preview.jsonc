@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "xiaoman-delivery-preview",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "enabled": true, "invocation_logs": true }
+  },
+  "r2_buckets": [
+    { "binding": "ARTIFACTS_BUCKET", "bucket_name": "xiaoman-artifacts-preview" }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DELIVERY_DB",
+      "database_name": "xiaoman-delivery-preview",
+      "database_id": "2ef08aad-a55b-4073-9a51-b4da97228a65",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "vars": {
+    "PUBLIC_DOWNLOAD_BASE_URL": "https://xiaoman-delivery-preview.cqian7145.workers.dev",
+    "PRESIGN_TTL_SECONDS": "300",
+    "DEFAULT_FILE_TTL_SECONDS": "604800",
+    "TEMP_FILE_TTL_SECONDS": "86400",
+    "DEFAULT_SHARE_TTL_SECONDS": "86400",
+    "CLEANUP_GRACE_SECONDS": "300",
+    "RATE_LIMIT_MAX_PER_MINUTE": "60"
+  }
+}
