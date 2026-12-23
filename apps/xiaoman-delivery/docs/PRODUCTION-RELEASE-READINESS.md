@@ -100,3 +100,19 @@ The full SQL export in section 7 is for the correct production D1 UUID. However,
 - [ ] Verify the R2 S3 API token in the dashboard is unique to Production and restricted to `xiaoman-artifacts-private`; the ordinary Cloudflare API-token listing does not prove S3 key scope.
 - [ ] Download the completed SQL export to an approved private location, record SHA-256, and restore-test against a disposable D1 database.
 - [ ] Verify bucket public access/custom-domain exposure and complete a separately approved isolated Production smoke test.
+
+
+## 9. Production log-redaction change and bucket exposure check (2026-12-24)
+
+Owner-authorized Cloudflare settings change completed on the target Worker `xiaoman-delivery-engine`:
+- PATCH settings succeeded with no API errors.
+- Immediate GET read-back confirms `observability.redact_query_string: true`.
+- Existing observability, log persistence, invocation logs and sampling settings were preserved; traces remain disabled.
+- This was a Worker settings update only: no code deployment, D1 mutation, R2 object mutation, or secret rotation.
+
+Production R2 bucket exposure check for `xiaoman-artifacts-private`:
+- Managed `r2.dev` domain: `enabled: false`.
+- Custom domains: none configured.
+- This confirms no managed public r2.dev endpoint and no R2 custom domain at the time of audit. The application download domain `delivery.xizimist.com` is served by the Worker and is separate from direct bucket exposure.
+
+Remaining blockers: S3 Access Key uniqueness/scope is not inspectable through the available account API; completed SQL export has not been retained and restore-tested; Production isolated R2 smoke test remains unperformed pending credential verification and explicit test approval.
