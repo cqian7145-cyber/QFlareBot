@@ -296,7 +296,7 @@ function renderShareLandingHtml(
       <code>${escapeHtml(file.sha256)}</code>
     </section>
     <a class="btn" href="${downloadHref}" rel="nofollow noopener">立即安全下载文件</a>
-    <p class="foot">预览此页面不会消耗下载次数 · 点击上方按钮将签发短期私有 R2 直连下载授权</p>
+    <p class="foot">预览此页面不会消耗下载次数 · 点击上方按钮将通过安全网关下载文件（每次 GET 消耗一次授权）</p>
   </main>
 </body>
 </html>`;
@@ -463,97 +463,68 @@ export function createPublicDownloadRouter(deps: PublicDownloadRouterDeps): Hono
     const headers = new Headers();
     setNoCacheSecurityHeaders(headers);
 
-    if (c.req.method === 'HEAD') {
-      const inspection = await shareSvc.inspectShareByToken(token, now);
-      if (inspection.state !== 'available' || !inspection.file || !inspection.share) {
-        const meta = mapRejectionMeta(inspection.state);
-        await auditSvc.recordEvent({
-          shareId: inspection.share?.id,
-          fileId: inspection.file?.id,
-          eventType: meta.eventType,
-          request: c.req.raw,
-          httpStatus: meta.httpStatus,
-          detail: `head:${meta.code}`,
-          now,
-        });
-        return new Response(null, { status: meta.httpStatus, headers });
-      }
-
-      await auditSvc.recordEvent({
-        shareId: inspection.share.id,
-        fileId: inspection.file.id,
-        eventType: 'head_probe',
-        request: c.req.raw,
-        httpStatus: 200,
-        detail: 'download_head_ok',
-        now,
-      });
-
-      headers.set('Content-Type', inspection.file.mimeType);
-      headers.set('Content-Length', String(inspection.file.sizeBytes));
-      headers.set('Accept-Ranges', 'bytes');
-      headers.set(
-        'Content-Disposition',
-        buildRfc5987ContentDisposition(inspection.file.filename, 'attachment')
-      );
-      return new Response(null, { status: 200, headers });
-    }
-
-    const presignTtlSeconds =
-      Number.parseInt(c.env.PRESIGN_TTL_SECONDS ?? '300', 10) || 300;
-    const outcome = await shareSvc.acquireDownloadGrantByToken(token, {
-      now,
-      presignTtlSeconds,
-    });
-
-    if (!outcome.ok) {
-      const meta = mapRejectionMeta(outcome.inspection.state);
-      await auditSvc.recordEvent({
-        shareId: outcome.inspection.share?.id,
-        fileId: outcome.inspection.file?.id,
-        eventType: meta.eventType,
-        request: c.req.raw,
-        httpStatus: meta.httpStatus,
-        detail: `download:${meta.code}`,
-        now,
-      });
-
-      const wantsJson = (c.req.header('Accept') ?? '').includes('application/json');
-      if (wantsJson) {
-        headers.set('Content-Type', 'application/json; charset=utf-8');
-        return new Response(
-          JSON.stringify({
-            ok: false,
-            code: meta.code,
-            message: meta.title,
-            description: meta.description,
-          }),
-          { status: meta.httpStatus, headers }
-        );
-      }
-
+    const inspection = await shareSvc.inspectShareByToken(token, now);
+    const reject = async (state: ShareAvailabilityState) => {
+      const meta = mapRejectionMeta(state);
+      await auditSvc.recordEvent({ shareId: inspection.share?.id, fileId: inspection.file?.id,
+        eventType: meta.eventType, request: c.req.raw, httpStatus: meta.httpStatus, detail: meta.code, now });
       headers.set('Content-Type', 'text/html; charset=utf-8');
-      return new Response(
-        renderStatusErrorHtml(meta.title, meta.description, meta.code, meta.httpStatus),
-        { status: meta.httpStatus, headers }
-      );
+      return new Response(c.req.method === 'HEAD' ? null : renderStatusErrorHtml(meta.title, meta.description, meta.code, meta.httpStatus), { status: meta.httpStatus, headers });
+    };
+    if (inspection.state !== 'available' || !inspection.file || !inspection.share) return reject(inspection.state);
+    const file = inspection.file;
+    const share = inspection.share;
+    const storageFailure = async () => {
+      await auditSvc.recordEvent({ shareId: share.id, fileId: file.id, eventType: 'denied_file_unavailable',
+        request: c.req.raw, httpStatus: 503, detail: 'native_storage_read_failed', now });
+      headers.set('Content-Type', 'text/html; charset=utf-8');
+      return new Response(c.req.method === 'HEAD' ? null : renderStatusErrorHtml('文件暂不可用', '存储读取失败，请稍后重试。', 'STORAGE_ERROR', 503), { status: 503, headers });
+    };
+    const headOnly = c.req.method === 'HEAD';
+    const rawRange = headOnly || c.req.header('If-Range') ? undefined : c.req.header('Range');
+    let range: { offset: number; length: number } | undefined;
+    if (rawRange) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(rawRange);
+      const size = file.sizeBytes;
+      const first = match?.[1] ? Number(match[1]) : undefined;
+      const last = match?.[2] ? Number(match[2]) : undefined;
+      if (match && size > 0 && (first === undefined || Number.isSafeInteger(first)) && (last === undefined || Number.isSafeInteger(last))) {
+        if (first === undefined && last !== undefined && last > 0) range = { offset: Math.max(0, size-last), length: Math.min(size,last) };
+        else if (first !== undefined && first < size && (last === undefined || last >= first)) range = { offset: first, length: Math.min(size-1,last ?? size-1)-first+1 };
+      }
+      if (!range) {
+        headers.set('Content-Range', `bytes */${size}`);
+        return new Response(null, { status: 416, headers });
+      }
     }
-
-    await auditSvc.recordEvent({
-      shareId: outcome.data.share.id,
-      fileId: outcome.data.file.id,
-      eventType: 'grant_issued',
-      request: c.req.raw,
-      httpStatus: 302,
-      detail: `ttl=${outcome.data.grant.ttlSeconds}s`,
-      now,
-    });
-
-    headers.set('Location', outcome.data.grant.url);
-    return new Response(null, {
-      status: 302,
-      headers,
-    });
+    let object: R2Object | R2ObjectBody | null;
+    try {
+      object = headOnly ? await c.env.ARTIFACTS_BUCKET.head(file.storageKey)
+        : await c.env.ARTIFACTS_BUCKET.get(file.storageKey, range ? { range } : undefined);
+    } catch { return storageFailure(); }
+    if (!object || object.size !== file.sizeBytes || (!headOnly && !('body' in object))) {
+      if (object && 'body' in object) await (object as R2ObjectBody).body.cancel();
+      return storageFailure();
+    }
+    const body = headOnly ? null : (object as R2ObjectBody).body;
+    if (!headOnly) {
+      let outcome;
+      try {
+        outcome = await shareSvc.acquireDownloadGrantByToken(token, { now: getNow(), native: true, expectedStorageKey: file.storageKey });
+      } catch (error) { await body?.cancel(); throw error; }
+      if (!outcome.ok) { await body?.cancel(); return reject(outcome.inspection.state); }
+      if (outcome.data.file.storageKey !== file.storageKey) { await body?.cancel(); return storageFailure(); }
+    }
+    headers.set('Content-Type', file.mimeType);
+    headers.set('Content-Disposition', buildRfc5987ContentDisposition(file.filename, 'attachment'));
+    headers.set('Accept-Ranges', 'bytes');
+    headers.set('Content-Length', String(range?.length ?? file.sizeBytes));
+    if (range) headers.set('Content-Range', `bytes ${range.offset}-${range.offset+range.length-1}/${file.sizeBytes}`);
+    const status = range ? 206 : 200;
+    await auditSvc.recordEvent({ shareId: share.id, fileId: file.id,
+      eventType: headOnly ? 'head_probe' : 'grant_issued', request: c.req.raw, httpStatus: status,
+      detail: headOnly ? 'native_head_ok' : 'native_response_started', now });
+    return new Response(body, { status, headers });
   });
 
   return pub;

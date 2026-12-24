@@ -64,7 +64,7 @@ describe('Phase 6 — 7.4 文件 7 天保留期、分享独立有效期与 Cron 
     const share2 = ((await regenRes.json()) as { share: { directDownloadUrl: string } }).share;
 
     const dl2 = await h.app.request(share2.directDownloadUrl, {}, h.env);
-    expect(dl2.status).toBe(302);
+    expect(dl2.status).toBe(200);
 
     const checkFileRes = await h.app.request(
       `https://download.xizimist.com/api/files/${created.file.id}`,

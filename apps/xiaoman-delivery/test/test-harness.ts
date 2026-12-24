@@ -215,7 +215,7 @@ export class PrivateMockR2 {
         } as unknown as R2Object;
       },
 
-      async get(key: string): Promise<R2ObjectBody | null> {
+      async get(key: string, options?: R2GetOptions): Promise<R2ObjectBody | null> {
         const entry = self.objects.get(key);
         if (!entry) return null;
         return {
@@ -224,7 +224,8 @@ export class PrivateMockR2 {
           etag: entry.etag,
           body: new ReadableStream({
             start(controller) {
-              controller.enqueue(entry.bytes);
+              const range = options?.range as { offset?: number; length?: number } | undefined;
+              controller.enqueue(range ? entry.bytes.slice(range.offset ?? 0, (range.offset ?? 0) + (range.length ?? entry.bytes.length)) : entry.bytes);
               controller.close();
             },
           }),

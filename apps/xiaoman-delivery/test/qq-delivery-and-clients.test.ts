@@ -95,8 +95,8 @@ describe('Phase 6 — 7.3 QQ 链接预览防扫描、多终端下载与小满文
       },
       h.env
     );
-    expect(realUserClick.status).toBe(302);
-    const r2Resp = await h.r2.handleS3HttpRequest(new Request(realUserClick.headers.get('Location')!));
+    expect(realUserClick.status).toBe(200);
+    const r2Resp = realUserClick;
     expect(r2Resp.status).toBe(200);
     expect(await sha256Hex(new Uint8Array(await r2Resp.arrayBuffer()))).toBe(await sha256Hex(docBytes));
 
@@ -165,11 +165,9 @@ describe('Phase 6 — 7.3 QQ 链接预览防扫描、多终端下载与小满文
         { headers: { 'User-Agent': client.ua } },
         h.env
       );
-      expect(grant.status).toBe(302);
+      expect(grant.status).toBe(200);
 
-      const dl = await h.r2.handleS3HttpRequest(
-        new Request(grant.headers.get('Location')!, { headers: { 'User-Agent': client.ua } })
-      );
+      const dl = grant;
       expect(dl.status).toBe(200);
       expect(await sha256Hex(new Uint8Array(await dl.arrayBuffer()))).toBe(expectedSha);
     }

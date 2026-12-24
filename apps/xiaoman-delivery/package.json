@@ -1,8 +1,8 @@
 {
   "name": "@xiaoman/delivery-engine",
   "private": true,
-  "version": "1.0.0",
-  "description": "Xiaoman Delivery Engine V1.0 — Standalone Private R2 + D1 + Hono File Delivery Worker & File Center Dashboard",
+  "version": "1.1.0",
+  "description": "Xiaoman Delivery Engine V1.1 — Standalone Private R2 + D1 + Hono File Delivery Worker & File Center Dashboard",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
