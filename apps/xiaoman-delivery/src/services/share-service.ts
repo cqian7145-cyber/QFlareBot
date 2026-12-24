@@ -51,7 +51,7 @@ export interface ShareInspectionResult {
 }
 
 export interface DownloadGrantResult {
-  readonly grant: PresignedDownloadGrant;
+  readonly grant?: PresignedDownloadGrant;
   readonly share: PublicShareView;
   readonly file: NonNullable<ShareInspectionResult['file']>;
 }
@@ -361,7 +361,7 @@ export class ShareService {
    */
   async acquireDownloadGrantByToken(
     token: string,
-    options?: { now?: number; presignTtlSeconds?: number }
+    options?: { now?: number; presignTtlSeconds?: number; native?: boolean; expectedStorageKey?: string }
   ): Promise<{ ok: true; data: DownloadGrantResult } | { ok: false; inspection: ShareInspectionResult }> {
     const now = options?.now ?? Date.now();
     if (!this.tokenService.validateFormat(token)) {
@@ -387,9 +387,10 @@ export class ShareService {
                AND a.status = 'active'
                AND a.deleted_at IS NULL
                AND a.expires_at > ?1
+               AND (?3 IS NULL OR a.storage_key = ?3)
            )`
       )
-      .bind(now, tokenHash)
+      .bind(now, tokenHash, options?.expectedStorageKey ?? null)
       .run();
 
     const changed = Number(updateRes.meta?.changes ?? 0);
@@ -427,7 +428,7 @@ export class ShareService {
       now
     );
 
-    const grant = await this.storageAdapter.createPresignedDownloadUrl({
+    const grant = options?.native ? undefined : await this.storageAdapter.createPresignedDownloadUrl({
       objectKey: file.storageKey,
       filename: file.filename,
       mimeType: file.mimeType,

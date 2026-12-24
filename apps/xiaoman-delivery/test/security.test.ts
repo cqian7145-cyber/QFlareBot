@@ -202,8 +202,9 @@ describe('Phase 6 — 7.1 安全边界与权限隔离验收测试', () => {
     const share2 = ((await share2Res.json()) as { share: { token: string } }).share;
 
     const grantRes = await h.app.request(`https://download.xizimist.com/d/${share2.token}`, {}, h.env);
-    expect(grantRes.status).toBe(302);
-    const presignedUrl = grantRes.headers.get('Location')!;
+    expect(grantRes.status).toBe(200);
+    expect(grantRes.headers.get('Location')).toBeNull();
+
 
     // 推进 301 秒：分享链接（120s）和 R2 Presigned URL（300s）全部过期
     h.advanceTimeMs(301_000);
@@ -215,8 +216,7 @@ describe('Phase 6 — 7.1 安全边界与权限隔离验收测试', () => {
     );
     expect(expiredShareResp.status).toBe(410);
 
-    const expiredR2Resp = await h.r2.handleS3HttpRequest(new Request(presignedUrl));
-    expect(expiredR2Resp.status).toBe(403);
+
   });
 
   it('5. 严格多租户隔离（用户 A 无法读取、分享、撤销或删除用户 B 的文件）与零 Key 冲突、删除后禁发新链接', async () => {

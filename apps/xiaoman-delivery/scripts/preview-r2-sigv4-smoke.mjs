@@ -46,33 +46,11 @@ try {
   fileId = uploadBody.file.id;
   console.log(`UPLOAD_OK fileId=${fileId} size=${payload.length} sha256=${sha256}`);
 
-  const grantResponse = await fetch(uploadBody.share.directDownloadUrl, { redirect: 'manual' });
-  if (grantResponse.status !== 302) {
-    throw new Error(`Expected HTTP 302 from direct download route, got ${grantResponse.status}`);
-  }
-  const location = grantResponse.headers.get('location');
-  if (!location) throw new Error('302 response did not include Location');
-  const signedUrl = new URL(location, baseUrl);
-  const query = signedUrl.searchParams;
-  if (signedUrl.hostname !== `${process.env.CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com`) {
-    throw new Error(`Unexpected signed URL host: ${signedUrl.hostname}`);
-  }
-  if (query.get('X-Amz-Expires') !== '300') {
-    throw new Error(`Expected X-Amz-Expires=300, got ${query.get('X-Amz-Expires')}`);
-  }
-  if (!query.get('X-Amz-Signature') || !query.get('X-Amz-Credential')?.includes('/auto/s3/aws4_request')) {
-    throw new Error('SigV4 query parameters are missing or have an unexpected credential scope');
-  }
-  const disposition = query.get('response-content-disposition') ?? '';
-  if (!disposition.includes("filename*=UTF-8''") || !disposition.includes('%E8%8B%B1')) {
-    throw new Error(`Chinese RFC 5987 filename parameter missing: ${disposition}`);
-  }
-  console.log('SIGV4_URL_OK ttl=300 credentialScope=auto/s3/aws4_request chineseFilename=present');
-
-  const fullResponse = await fetch(signedUrl);
-  if (fullResponse.status !== 200) {
-    throw new Error(`Signed full download expected HTTP 200, got ${fullResponse.status}`);
-  }
+  const url = new URL(uploadBody.share.directDownloadUrl);
+  if (url.origin !== new URL(baseUrl).origin) throw new Error('Unexpected download origin');
+  const fullResponse = await fetch(url, { redirect: 'manual' });
+  if (fullResponse.status !== 200 || fullResponse.headers.has('location')) throw new Error('Native download failed');
+  if (!fullResponse.headers.get('content-disposition')?.includes("filename*=UTF-8''")) throw new Error('Missing UTF-8 filename');
   const downloaded = Buffer.from(await fullResponse.arrayBuffer());
   const downloadedSha256 = createHash('sha256').update(downloaded).digest('hex');
   if (downloadedSha256 !== sha256 || !downloaded.equals(payload)) {
@@ -80,7 +58,7 @@ try {
   }
   console.log(`FULL_DOWNLOAD_OK status=200 bytes=${downloaded.length} sha256=${downloadedSha256}`);
 
-  const rangeResponse = await fetch(signedUrl, { headers: { range: 'bytes=0-7' } });
+  const rangeResponse = await fetch(url, { headers: { range: 'bytes=0-7' } });
   if (rangeResponse.status !== 206) {
     throw new Error(`Range download expected HTTP 206, got ${rangeResponse.status}`);
   }
@@ -108,4 +86,4 @@ try {
   }
 }
 if (failure) throw failure;
-console.log('PREVIEW_R2_SIGV4_SMOKE_TEST=PASS');
+console.log('PREVIEW_R2_NATIVE_SMOKE_TEST=PASS');
